@@ -96,6 +96,7 @@ typedef struct {
     HFONT fontBold;
     HBRUSH brSec, brSecHot, brSecDown, brSecDis;
     HBRUSH brPrimary, brPrimaryHot, brPrimaryDown, brPrimaryDis;
+    HBRUSH brCard;          /* 分组框内部使用的白底 */
     HPEN penSecBorder, penSecBorderDis;
     HIMAGELIST rowImages;
     int hoverId;
@@ -793,6 +794,7 @@ static void InitGdiObjects(void)
     g.brPrimaryDis = CreateSolidBrush(COL_PRIMARY_DIS);
     g.penSecBorder = CreatePen(PS_SOLID, 1, COL_BORDER);
     g.penSecBorderDis = CreatePen(PS_SOLID, 1, COL_BORDER_DIS);
+    g.brCard = CreateSolidBrush(RGB(255, 255, 255));
 }
 
 static void FreeGdiObjects(void)
@@ -807,9 +809,11 @@ static void FreeGdiObjects(void)
     if (g.brPrimaryDis) DeleteObject(g.brPrimaryDis);
     if (g.penSecBorder) DeleteObject(g.penSecBorder);
     if (g.penSecBorderDis) DeleteObject(g.penSecBorderDis);
+    if (g.brCard) DeleteObject(g.brCard);
     g.brSec = g.brSecHot = g.brSecDown = g.brSecDis = NULL;
     g.brPrimary = g.brPrimaryHot = g.brPrimaryDown = g.brPrimaryDis = NULL;
     g.penSecBorder = g.penSecBorderDis = NULL;
+    g.brCard = NULL;
 }
 
 static LRESULT CALLBACK ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
@@ -854,6 +858,25 @@ static LRESULT CALLBACK ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, L
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
 
+/* 分组框内部（白底）的控件需要用白色画刷填底，否则会出现灰块 */
+static BOOL IsCardCtrl(int id)
+{
+    switch (id) {
+    case IDC_GROUP_TIME:
+    case IDC_RADIO_ABSOLUTE:
+    case IDC_RADIO_OFFSET:
+    case IDC_CHK_CTIME:
+    case IDC_CHK_MTIME:
+    case IDC_CHK_ATIME:
+    case IDC_LBL_FIELDS:
+    case IDC_LBL_HINT:
+    case 0: /* 天 / 时 / 分 / 秒 的单位标签 */
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 static void DrawOwnerButton(const DRAWITEMSTRUCT *dis)
 {
     if (!dis || !dis->hwndItem)
@@ -884,7 +907,8 @@ static void DrawOwnerButton(const DRAWITEMSTRUCT *dis)
     }
 
     HDC hdc = dis->hDC;
-    FillRect(hdc, &rc, GetSysColorBrush(COLOR_BTNFACE));
+    BOOL inCard = (id == IDC_BTN_NOW || id == IDC_BTN_APPLY);
+    FillRect(hdc, &rc, inCard && g.brCard ? g.brCard : GetSysColorBrush(COLOR_BTNFACE));
 
     int oldMode = SetBkMode(hdc, TRANSPARENT);
     HBRUSH oldBrush = (HBRUSH)SelectObject(hdc, fill);
@@ -1311,7 +1335,8 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         DrawOwnerButton((const DRAWITEMSTRUCT *)lParam);
         return TRUE;
 
-    case WM_CTLCOLORSTATIC: {
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN: {
         HDC hdc = (HDC)wParam;
         HWND ctl = (HWND)lParam;
         int id = GetDlgCtrlID(ctl);
@@ -1320,12 +1345,16 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             SetTextColor(hdc, COL_STATUS);
             return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
         }
-        if (id == IDC_LBL_FIELDS || id == IDC_LBL_HINT || id == 0) {
-            /* 返回空心画刷 = 不填充标签自己的背景，只画文字，
-               避免标签底色和分组框内部底色不一致露出色块 */
-            SetTextColor(hdc, COL_LABEL);
-            return (INT_PTR)GetStockObject(HOLLOW_BRUSH);
+        if (IsCardCtrl(id)) {
+            /* 分组框内部是白底，这里的单选/复选/文字都用白刷，跟分组框对齐 */
+            if (id == IDC_LBL_FIELDS || id == IDC_LBL_HINT || id == 0)
+                SetTextColor(hdc, COL_LABEL);
+            else
+                SetTextColor(hdc, COL_TEXT);
+            return (INT_PTR)g.brCard;
         }
+        if (id == IDC_CHK_RECURSE)
+            SetTextColor(hdc, COL_TEXT);
         return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
     }
 
