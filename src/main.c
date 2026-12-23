@@ -1316,10 +1316,16 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         HWND ctl = (HWND)lParam;
         int id = GetDlgCtrlID(ctl);
         SetBkMode(hdc, TRANSPARENT);
-        if (id == IDC_STATUS)
+        if (id == IDC_STATUS) {
             SetTextColor(hdc, COL_STATUS);
-        else if (id == IDC_LBL_FIELDS || id == IDC_LBL_HINT || id == 0)
+            return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
+        }
+        if (id == IDC_LBL_FIELDS || id == IDC_LBL_HINT || id == 0) {
+            /* 返回空心画刷 = 不填充标签自己的背景，只画文字，
+               避免标签底色和分组框内部底色不一致露出色块 */
             SetTextColor(hdc, COL_LABEL);
+            return (INT_PTR)GetStockObject(HOLLOW_BRUSH);
+        }
         return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
     }
 
