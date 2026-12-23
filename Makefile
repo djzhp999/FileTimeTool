@@ -27,7 +27,7 @@ $(OBJ): $(SRC) src/resource.h | build
 	$(CC) $(CFLAGS) -c $(SRC) -o $@
 
 $(RES_OBJ): src/app.rc src/resource.h src/app.manifest assets/app.ico | build
-	cd src && $(RC) -I . -O coff app.rc -o ../$(RES_OBJ)
+	cd src && $(RC) -I . --codepage=65001 -O coff app.rc -o ../$(RES_OBJ)
 
 clean:
 	rm -rf build

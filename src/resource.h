@@ -28,3 +28,4 @@
 #define IDC_STATUS          1021
 #define IDC_LBL_FIELDS      1022
 #define IDC_LBL_HINT        1023
+#define IDC_DEV             1024

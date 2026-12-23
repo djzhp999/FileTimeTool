@@ -38,7 +38,8 @@
 
 #include "resource.h"
 
-#define APP_TITLE L"文件时间批量修改工具"
+#define APP_TITLE L"文件时间批量修改工具v1.0"
+#define APP_DEV L"开发者:道九杂货铺"
 #define MAX_FILE_PATH 4096
 #define NELEMS(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -73,6 +74,7 @@ typedef struct {
     HWND hwnd;
     HWND list;
     HWND status;
+    HWND lblDev;
     HWND btnApply;
     HWND btnAddFiles;
     HWND btnAddFolder;
@@ -1045,6 +1047,7 @@ static void CreateControls(void)
     g.btnApply = CreateButtonCtrl(IDC_BTN_APPLY, L"应用更改");
 
     g.status = MakeCtrl(L"STATIC", SS_LEFT, 0, IDC_STATUS, L"就绪");
+    g.lblDev = MakeCtrl(L"STATIC", SS_RIGHT, 0, IDC_DEV, APP_DEV);
 }
 
 static BOOL CALLBACK SetFontProc(HWND hwnd, LPARAM lParam)
@@ -1134,7 +1137,9 @@ static void LayoutControls(void)
 
     int statusH = SX(22);
     int statusY = H - m - statusH;
-    MoveWindow(g.status, m + SX(2), statusY, W - 2 * m, statusH, TRUE);
+    int devW = SX(170);
+    MoveWindow(g.status, m + SX(2), statusY, W - 2 * m - devW - SX(8), statusH, TRUE);
+    MoveWindow(g.lblDev, W - m - devW, statusY, devW, statusH, TRUE);
 
     int groupH = SX(190);
     int groupY = statusY - SX(10) - groupH;
@@ -1341,7 +1346,7 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         HWND ctl = (HWND)lParam;
         int id = GetDlgCtrlID(ctl);
         SetBkMode(hdc, TRANSPARENT);
-        if (id == IDC_STATUS) {
+        if (id == IDC_STATUS || id == IDC_DEV) {
             SetTextColor(hdc, COL_STATUS);
             return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
         }

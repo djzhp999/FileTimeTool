@@ -11,7 +11,7 @@ IDI_APP ICON "../assets/app.ico"
 IDD_MAIN DIALOGEX 0, 0, 200, 120
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN
 EXSTYLE WS_EX_APPWINDOW | WS_EX_ACCEPTFILES
-CAPTION "FileTimeTool"
+CAPTION "文件时间批量修改工具v1.0"
 FONT 9, "Microsoft YaHei UI"
 BEGIN
 END
@@ -29,12 +29,12 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "djzhp999"
-            VALUE "FileDescription", "Batch file timestamp editor"
+            VALUE "CompanyName", "道九杂货铺"
+            VALUE "FileDescription", "文件时间批量修改工具v1.0"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "FileTimeTool"
             VALUE "OriginalFilename", "FileTimeTool.exe"
-            VALUE "ProductName", "FileTimeTool"
+            VALUE "ProductName", "文件时间批量修改工具"
             VALUE "ProductVersion", "1.0.0.0"
         END
     END

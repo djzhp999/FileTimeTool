@@ -17,6 +17,6 @@ LIBS=(-lcomctl32 -lcomdlg32 -lshell32 -lole32 -luser32 -lgdi32 -luxtheme)
 mkdir -p build
 
 "$CC" "${CFLAGS[@]}" -c src/main.c -o build/main.o
-(cd src && "$RC" -I . -O coff app.rc -o ../build/app.res.o)
+(cd src && "$RC" -I . --codepage=65001 -O coff app.rc -o ../build/app.res.o)
 "$CC" build/main.o build/app.res.o -o build/FileTimeTool.exe "${LDFLAGS[@]}" "${LIBS[@]}"
 echo "built build/FileTimeTool.exe"
