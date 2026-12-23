@@ -8,7 +8,7 @@ RES_OBJ := build/app.res.o
 
 CFLAGS  := -O2 -std=c11 -Wall -Wextra -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 LDFLAGS := -municode -mwindows -static-libgcc
-LIBS    := -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luser32 -lgdi32
+LIBS    := -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luser32 -lgdi32 -luxtheme
 
 .PHONY: all clean icon
 

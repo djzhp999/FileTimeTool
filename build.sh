@@ -11,7 +11,7 @@ CC="${CC:-x86_64-w64-mingw32-gcc}"
 RC="${RC:-x86_64-w64-mingw32-windres}"
 CFLAGS=(-O2 -std=c11 -Wall -Wextra -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00)
 LDFLAGS=(-municode -mwindows -static-libgcc)
-LIBS=(-lcomctl32 -lcomdlg32 -lshell32 -lole32 -luser32 -lgdi32)
+LIBS=(-lcomctl32 -lcomdlg32 -lshell32 -lole32 -luser32 -lgdi32 -luxtheme)
 
 [ -f assets/app.ico ] || python3 tools/make_icon.py
 mkdir -p build

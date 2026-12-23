@@ -26,6 +26,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <objbase.h>
+#include <uxtheme.h>
 
 #include <errno.h>
 #include <stdarg.h>
@@ -40,6 +41,29 @@
 #define APP_TITLE L"文件时间批量修改工具"
 #define MAX_FILE_PATH 4096
 #define NELEMS(a) (sizeof(a) / sizeof((a)[0]))
+
+#ifndef FW_SEMIBOLD
+#define FW_SEMIBOLD 600
+#endif
+#ifndef ODS_NOFOCUSRECT
+#define ODS_NOFOCUSRECT 0x0100
+#endif
+
+/* 界面配色（浅色主题） */
+#define COL_PRIMARY      RGB(37, 99, 235)
+#define COL_PRIMARY_HOT  RGB(29, 78, 216)
+#define COL_PRIMARY_DOWN RGB(30, 64, 175)
+#define COL_PRIMARY_DIS  RGB(165, 180, 252)
+#define COL_SEC          RGB(255, 255, 255)
+#define COL_SEC_HOT      RGB(243, 244, 246)
+#define COL_SEC_DOWN     RGB(229, 231, 235)
+#define COL_SEC_DIS      RGB(249, 250, 251)
+#define COL_TEXT         RGB(52, 64, 84)
+#define COL_TEXT_DIS     RGB(156, 163, 175)
+#define COL_BORDER       RGB(208, 213, 221)
+#define COL_BORDER_DIS   RGB(229, 231, 235)
+#define COL_LABEL        RGB(71, 84, 103)
+#define COL_STATUS       RGB(102, 112, 133)
 
 /* ------------------------------------------------------------------ */
 /* 全局状态                                                            */
@@ -69,6 +93,12 @@ typedef struct {
     HWND chkM;
     HWND chkA;
     HFONT font;
+    HFONT fontBold;
+    HBRUSH brSec, brSecHot, brSecDown, brSecDis;
+    HBRUSH brPrimary, brPrimaryHot, brPrimaryDown, brPrimaryDis;
+    HPEN penSecBorder, penSecBorderDis;
+    HIMAGELIST rowImages;
+    int hoverId;
     UINT dpi;
     wchar_t **paths;      /* 与 ListView 行一一对应 */
     size_t count;
@@ -748,6 +778,160 @@ static void OnApply(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* 自绘按钮与配色                                                      */
+/* ------------------------------------------------------------------ */
+
+static void InitGdiObjects(void)
+{
+    g.brSec = CreateSolidBrush(COL_SEC);
+    g.brSecHot = CreateSolidBrush(COL_SEC_HOT);
+    g.brSecDown = CreateSolidBrush(COL_SEC_DOWN);
+    g.brSecDis = CreateSolidBrush(COL_SEC_DIS);
+    g.brPrimary = CreateSolidBrush(COL_PRIMARY);
+    g.brPrimaryHot = CreateSolidBrush(COL_PRIMARY_HOT);
+    g.brPrimaryDown = CreateSolidBrush(COL_PRIMARY_DOWN);
+    g.brPrimaryDis = CreateSolidBrush(COL_PRIMARY_DIS);
+    g.penSecBorder = CreatePen(PS_SOLID, 1, COL_BORDER);
+    g.penSecBorderDis = CreatePen(PS_SOLID, 1, COL_BORDER_DIS);
+}
+
+static void FreeGdiObjects(void)
+{
+    if (g.brSec) DeleteObject(g.brSec);
+    if (g.brSecHot) DeleteObject(g.brSecHot);
+    if (g.brSecDown) DeleteObject(g.brSecDown);
+    if (g.brSecDis) DeleteObject(g.brSecDis);
+    if (g.brPrimary) DeleteObject(g.brPrimary);
+    if (g.brPrimaryHot) DeleteObject(g.brPrimaryHot);
+    if (g.brPrimaryDown) DeleteObject(g.brPrimaryDown);
+    if (g.brPrimaryDis) DeleteObject(g.brPrimaryDis);
+    if (g.penSecBorder) DeleteObject(g.penSecBorder);
+    if (g.penSecBorderDis) DeleteObject(g.penSecBorderDis);
+    g.brSec = g.brSecHot = g.brSecDown = g.brSecDis = NULL;
+    g.brPrimary = g.brPrimaryHot = g.brPrimaryDown = g.brPrimaryDis = NULL;
+    g.penSecBorder = g.penSecBorderDis = NULL;
+}
+
+static LRESULT CALLBACK ButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                           UINT_PTR uid, DWORD_PTR ref)
+{
+    (void)ref;
+    (void)wParam;
+    (void)lParam;
+    int id = GetDlgCtrlID(hwnd);
+    switch (msg) {
+    case WM_MOUSEMOVE:
+        if (g.hoverId != id) {
+            if (g.hoverId) {
+                HWND old = GetDlgItem(g.hwnd, g.hoverId);
+                if (old)
+                    InvalidateRect(old, NULL, FALSE);
+            }
+            g.hoverId = id;
+            TRACKMOUSEEVENT tme;
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = hwnd;
+            tme.dwHoverTime = 0;
+            TrackMouseEvent(&tme);
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        break;
+    case WM_MOUSELEAVE:
+        if (g.hoverId == id) {
+            g.hoverId = 0;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        break;
+    case WM_NCDESTROY:
+        if (g.hoverId == id)
+            g.hoverId = 0;
+        RemoveWindowSubclass(hwnd, ButtonSubclassProc, uid);
+        break;
+    default:
+        break;
+    }
+    return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
+static void DrawOwnerButton(const DRAWITEMSTRUCT *dis)
+{
+    if (!dis || !dis->hwndItem)
+        return;
+    int id = (int)dis->CtlID;
+    RECT rc = dis->rcItem;
+    if (rc.right <= rc.left || rc.bottom <= rc.top)
+        return;
+
+    BOOL primary = (id == IDC_BTN_APPLY);
+    BOOL pressed = (dis->itemState & ODS_SELECTED) != 0;
+    BOOL disabled = (dis->itemState & ODS_DISABLED) != 0;
+    BOOL focused = (dis->itemState & ODS_FOCUS) != 0;
+    BOOL hideFocus = (dis->itemState & ODS_NOFOCUSRECT) != 0;
+    BOOL hot = (!disabled && g.hoverId == id);
+
+    HBRUSH fill;
+    HPEN pen;
+    COLORREF textCol;
+    if (primary) {
+        fill = disabled ? g.brPrimaryDis : (pressed ? g.brPrimaryDown : (hot ? g.brPrimaryHot : g.brPrimary));
+        pen = (HPEN)GetStockObject(NULL_PEN);
+        textCol = disabled ? RGB(239, 246, 255) : COL_SEC;
+    } else {
+        fill = disabled ? g.brSecDis : (pressed ? g.brSecDown : (hot ? g.brSecHot : g.brSec));
+        pen = disabled ? g.penSecBorderDis : g.penSecBorder;
+        textCol = disabled ? COL_TEXT_DIS : COL_TEXT;
+    }
+
+    HDC hdc = dis->hDC;
+    FillRect(hdc, &rc, GetSysColorBrush(COLOR_BTNFACE));
+
+    int oldMode = SetBkMode(hdc, TRANSPARENT);
+    HBRUSH oldBrush = (HBRUSH)SelectObject(hdc, fill);
+    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
+    int r = SX(6);
+    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, r * 2, r * 2);
+    SelectObject(hdc, oldPen);
+    SelectObject(hdc, oldBrush);
+    SetBkMode(hdc, oldMode);
+
+    wchar_t text[128];
+    GetWindowTextW(dis->hwndItem, text, NELEMS(text));
+    RECT tr = rc;
+    tr.left += SX(8);
+    tr.right -= SX(8);
+    if (pressed)
+        OffsetRect(&tr, 0, SX(1));
+    HFONT useFont = (primary && g.fontBold) ? g.fontBold : g.font;
+    HFONT oldFont = (HFONT)SelectObject(hdc, useFont);
+    SetTextColor(hdc, textCol);
+    DrawTextW(hdc, text, -1, &tr,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    SelectObject(hdc, oldFont);
+
+    if (focused && !hideFocus && !disabled) {
+        RECT fr = rc;
+        InflateRect(&fr, -SX(4), -SX(4));
+        DrawFocusRect(hdc, &fr);
+    }
+}
+
+static void TryRoundCorners(HWND hwnd)
+{
+    HMODULE hDwm = LoadLibraryW(L"dwmapi.dll");
+    if (!hDwm)
+        return;
+    typedef HRESULT(WINAPI * PfnDwmSetWindowAttribute)(HWND, DWORD, LPCVOID, DWORD);
+    PfnDwmSetWindowAttribute fn =
+        (PfnDwmSetWindowAttribute)(void *)GetProcAddress(hDwm, "DwmSetWindowAttribute");
+    if (fn) {
+        int pref = 2; /* DWMWCP_ROUND */
+        fn(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &pref, sizeof(pref));
+    }
+    FreeLibrary(hDwm);
+}
+
+/* ------------------------------------------------------------------ */
 /* 界面创建与布局                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -775,18 +959,22 @@ static HWND MakeCtrl(const wchar_t *cls, DWORD style, DWORD exStyle, int id,
                            0, 0, 10, 10, g.hwnd, (HMENU)(INT_PTR)id, g_inst, NULL);
 }
 
+static HWND CreateButtonCtrl(int id, const wchar_t *text)
+{
+    HWND h = MakeCtrl(L"BUTTON", BS_OWNERDRAW | WS_TABSTOP, 0, id, text);
+    if (h)
+        SetWindowSubclass(h, ButtonSubclassProc, (UINT_PTR)id, 0);
+    return h;
+}
+
 static void CreateControls(void)
 {
-    g.btnAddFiles = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                             IDC_BTN_ADD_FILES, L"添加文件...");
-    g.btnAddFolder = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                              IDC_BTN_ADD_FOLDER, L"添加文件夹...");
+    g.btnAddFiles = CreateButtonCtrl(IDC_BTN_ADD_FILES, L"添加文件...");
+    g.btnAddFolder = CreateButtonCtrl(IDC_BTN_ADD_FOLDER, L"添加文件夹...");
     g.chkRecurse = MakeCtrl(L"BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 0,
                             IDC_CHK_RECURSE, L"包含子文件夹");
-    g.btnRemove = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                           IDC_BTN_REMOVE, L"移除选中");
-    g.btnClear = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                          IDC_BTN_CLEAR, L"清空");
+    g.btnRemove = CreateButtonCtrl(IDC_BTN_REMOVE, L"移除选中");
+    g.btnClear = CreateButtonCtrl(IDC_BTN_CLEAR, L"清空");
 
     g.list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
@@ -806,8 +994,7 @@ static void CreateControls(void)
                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | DTS_TIMEFORMAT,
                                 0, 0, 100, 24, g.hwnd, (HMENU)(INT_PTR)IDC_DTP_TIME,
                                 g_inst, NULL);
-    g.btnNow = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                        IDC_BTN_NOW, L"现在");
+    g.btnNow = CreateButtonCtrl(IDC_BTN_NOW, L"现在");
 
     g.radioOffset = MakeCtrl(L"BUTTON", BS_AUTORADIOBUTTON | WS_TABSTOP, 0,
                              IDC_RADIO_OFFSET, L"在原时间基础上偏移：");
@@ -830,8 +1017,7 @@ static void CreateControls(void)
     g.chkA = MakeCtrl(L"BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, 0,
                       IDC_CHK_ATIME, L"访问时间");
 
-    g.btnApply = MakeCtrl(L"BUTTON", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                          IDC_BTN_APPLY, L"应用更改");
+    g.btnApply = CreateButtonCtrl(IDC_BTN_APPLY, L"应用更改");
 
     g.status = MakeCtrl(L"STATIC", SS_LEFT, 0, IDC_STATUS, L"就绪");
 }
@@ -847,6 +1033,12 @@ static void InitListView(void)
     ListView_SetExtendedListViewStyle(g.list,
                                       LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER |
                                           LVS_EX_LABELTIP);
+    SetWindowTheme(g.list, L"Explorer", NULL);
+
+    /* 用一个 1px 宽的图像列表撑高行高，让列表更透气 */
+    g.rowImages = ImageList_Create(SX(1), SX(26), ILC_COLOR32, 1, 1);
+    if (g.rowImages)
+        ListView_SetImageList(g.list, g.rowImages, LVSIL_SMALL);
 
     static const wchar_t *names[] = {L"文件路径", L"创建时间", L"修改时间",
                                      L"访问时间", L"大小"};
@@ -901,69 +1093,69 @@ static void LayoutControls(void)
     if (W <= 0 || H <= 0)
         return;
 
-    int m = SX(10), gap = SX(6);
-    int hBtn = SX(26);
+    int m = SX(14), gap = SX(8);
+    int hBtn = SX(30);
     int y = m;
     int x = m;
-    MoveWindow(g.btnAddFiles, x, y, SX(90), hBtn, TRUE);
-    x += SX(90) + gap;
-    MoveWindow(g.btnAddFolder, x, y, SX(102), hBtn, TRUE);
-    x += SX(102) + gap;
-    MoveWindow(g.chkRecurse, x, y, SX(120), hBtn, TRUE);
-    x += SX(120) + gap;
-    MoveWindow(g.btnRemove, x, y, SX(86), hBtn, TRUE);
-    x += SX(86) + gap;
+    MoveWindow(g.btnAddFiles, x, y, SX(100), hBtn, TRUE);
+    x += SX(100) + gap;
+    MoveWindow(g.btnAddFolder, x, y, SX(124), hBtn, TRUE);
+    x += SX(124) + gap;
+    MoveWindow(g.chkRecurse, x, y, SX(124), hBtn, TRUE);
+    x += SX(124) + gap;
+    MoveWindow(g.btnRemove, x, y, SX(88), hBtn, TRUE);
+    x += SX(88) + gap;
     MoveWindow(g.btnClear, x, y, SX(64), hBtn, TRUE);
 
-    int statusH = SX(20);
+    int statusH = SX(22);
     int statusY = H - m - statusH;
-    MoveWindow(g.status, m, statusY, W - 2 * m, statusH, TRUE);
+    MoveWindow(g.status, m + SX(2), statusY, W - 2 * m, statusH, TRUE);
 
-    int groupH = SX(170);
-    int groupY = statusY - SX(8) - groupH;
+    int groupH = SX(190);
+    int groupY = statusY - SX(10) - groupH;
     MoveWindow(g.grpTime, m, groupY, W - 2 * m, groupH, TRUE);
 
-    int listY = y + hBtn + SX(10);
-    int listH = groupY - SX(10) - listY;
+    int listY = y + hBtn + SX(12);
+    int listH = groupY - SX(12) - listY;
     if (listH < SX(60))
         listH = SX(60);
     MoveWindow(g.list, m, listY, W - 2 * m, listH, TRUE);
 
-    int gx = m + SX(14);
-    int gy = groupY + SX(24);
-    int rowH = SX(24);
+    int gx = m + SX(16);
+    int gy = groupY + SX(30);
+    int rowH = SX(28);
 
-    MoveWindow(g.radioAbs, gx, gy + SX(1), SX(140), rowH, TRUE);
-    int vx = gx + SX(146);
-    MoveWindow(g.dtpDate, vx, gy, SX(100), rowH, TRUE);
-    vx += SX(100) + gap;
-    MoveWindow(g.dtpTime, vx, gy, SX(84), rowH, TRUE);
-    vx += SX(84) + gap;
-    MoveWindow(g.btnNow, vx, gy, SX(54), rowH, TRUE);
+    MoveWindow(g.radioAbs, gx, gy + SX(2), SX(150), rowH, TRUE);
+    int vx = gx + SX(158);
+    MoveWindow(g.dtpDate, vx, gy, SX(108), rowH, TRUE);
+    vx += SX(108) + gap;
+    MoveWindow(g.dtpTime, vx, gy, SX(92), rowH, TRUE);
+    vx += SX(92) + gap;
+    MoveWindow(g.btnNow, vx, gy, SX(60), rowH, TRUE);
 
-    int y2 = gy + SX(34);
-    MoveWindow(g.radioOffset, gx, y2 + SX(1), SX(140), rowH, TRUE);
-    vx = gx + SX(146);
-    int edW = SX(48), lblW = SX(18);
+    int y2 = gy + SX(40);
+    MoveWindow(g.radioOffset, gx, y2 + SX(2), SX(150), rowH, TRUE);
+    vx = gx + SX(158);
+    int edW = SX(52), lblW = SX(18);
     for (int i = 0; i < 4; i++) {
         MoveWindow(g.edits[i], vx, y2, edW, rowH, TRUE);
         vx += edW + SX(4);
-        MoveWindow(g.unitLabels[i], vx, y2 + SX(4), lblW, rowH, TRUE);
-        vx += lblW + SX(8);
+        MoveWindow(g.unitLabels[i], vx, y2 + SX(6), lblW, rowH, TRUE);
+        vx += lblW + SX(10);
     }
-    MoveWindow(g.lblHint, vx + SX(4), y2 + SX(4), SX(200), rowH, TRUE);
+    MoveWindow(g.lblHint, vx + SX(2), y2 + SX(6), SX(150), rowH, TRUE);
 
-    int y3 = y2 + SX(34);
-    MoveWindow(g.lblFields, gx, y3 + SX(4), SX(104), rowH, TRUE);
-    int fx = gx + SX(110);
-    MoveWindow(g.chkC, fx, y3, SX(96), rowH, TRUE);
-    fx += SX(96) + gap;
-    MoveWindow(g.chkM, fx, y3, SX(96), rowH, TRUE);
-    fx += SX(96) + gap;
-    MoveWindow(g.chkA, fx, y3, SX(96), rowH, TRUE);
+    int y3 = y2 + SX(40);
+    MoveWindow(g.lblFields, gx, y3 + SX(6), SX(112), rowH, TRUE);
+    int fx = gx + SX(118);
+    MoveWindow(g.chkC, fx, y3, SX(104), rowH, TRUE);
+    fx += SX(104) + gap;
+    MoveWindow(g.chkM, fx, y3, SX(104), rowH, TRUE);
+    fx += SX(104) + gap;
+    MoveWindow(g.chkA, fx, y3, SX(104), rowH, TRUE);
 
-    int applyW = SX(112), applyH = SX(30);
-    int applyX = W - m - SX(14) - applyW;
+    int applyW = SX(124), applyH = SX(34);
+    int applyX = W - m - SX(16) - applyW;
     int applyY = groupY + groupH - SX(14) - applyH;
     MoveWindow(g.btnApply, applyX, applyY, applyW, applyH, TRUE);
 
@@ -993,11 +1185,16 @@ static INT_PTR OnInitDialog(HWND hwnd)
     if (hSmall)
         SendMessageW(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)hSmall);
 
-    /* 字体：微软雅黑 UI 9pt，按 DPI 缩放 */
-    g.font = CreateFontW(-MulDiv(9, (int)g.dpi, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE,
-                         FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+    /* 字体：微软雅黑 UI 10pt，按 DPI 缩放 */
+    int fontH = -MulDiv(10, (int)g.dpi, 72);
+    g.font = CreateFontW(fontH, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Microsoft YaHei UI");
+    g.fontBold = CreateFontW(fontH, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Microsoft YaHei UI");
 
+    InitGdiObjects();
     CreateControls();
     if (g.font)
         EnumChildWindows(hwnd, SetFontProc, (LPARAM)g.font);
@@ -1007,7 +1204,7 @@ static INT_PTR OnInitDialog(HWND hwnd)
     DragAcceptFiles(hwnd, TRUE);
 
     /* 初始窗口大小并居中 */
-    int w = SX(940), h = SX(660);
+    int w = SX(980), h = SX(690);
     RECT wa;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     int sw = wa.right - wa.left, sh = wa.bottom - wa.top;
@@ -1021,6 +1218,7 @@ static INT_PTR OnInitDialog(HWND hwnd)
     if (wy < wa.top)
         wy = wa.top;
     SetWindowPos(hwnd, NULL, wx, wy, w, h, SWP_NOZORDER);
+    TryRoundCorners(hwnd);
     LayoutControls();
 
     SetStatus(L"就绪：添加文件或把文件拖到窗口中");
@@ -1053,8 +1251,8 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 
     case WM_GETMINMAXINFO: {
         MINMAXINFO *mmi = (MINMAXINFO *)lParam;
-        mmi->ptMinTrackSize.x = SX(790);
-        mmi->ptMinTrackSize.y = SX(560);
+        mmi->ptMinTrackSize.x = SX(820);
+        mmi->ptMinTrackSize.y = SX(580);
         return 0;
     }
 
@@ -1108,6 +1306,22 @@ static INT_PTR CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         return FALSE;
     }
 
+    case WM_DRAWITEM:
+        DrawOwnerButton((const DRAWITEMSTRUCT *)lParam);
+        return TRUE;
+
+    case WM_CTLCOLORSTATIC: {
+        HDC hdc = (HDC)wParam;
+        HWND ctl = (HWND)lParam;
+        int id = GetDlgCtrlID(ctl);
+        SetBkMode(hdc, TRANSPARENT);
+        if (id == IDC_STATUS)
+            SetTextColor(hdc, COL_STATUS);
+        else if (id == IDC_LBL_FIELDS || id == IDC_LBL_HINT || id == 0)
+            SetTextColor(hdc, COL_LABEL);
+        return (INT_PTR)GetSysColorBrush(COLOR_BTNFACE);
+    }
+
     case WM_DROPFILES:
         OnDropFiles((HDROP)wParam);
         return TRUE;
@@ -1152,8 +1366,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nShow
     }
 
     FreeAllPaths();
+    /* 行高用的图像列表由 ListView 在销毁时负责释放，不能在这里再销毁 */
+    g.rowImages = NULL;
     if (g.font)
         DeleteObject(g.font);
+    if (g.fontBold)
+        DeleteObject(g.fontBold);
+    FreeGdiObjects();
     if (SUCCEEDED(hr))
         CoUninitialize();
 
