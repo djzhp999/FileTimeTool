@@ -1,0 +1,23 @@
+# 构建产物
+build/
+dist/
+bin/
+out/
+
+# Windows 目标文件 / 可执行文件
+*.exe
+*.dll
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.res
+*.rc.o
+
+# 编辑器 / 系统
+*.swp
+*.swo
+.vscode/
+.idea/
+.DS_Store
