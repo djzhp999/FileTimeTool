@@ -1,0 +1,45 @@
+#include <windows.h>
+#include "resource.h"
+
+/* 图标 */
+IDI_APP ICON "../assets/app.ico"
+
+/* 应用清单：通用控件 6.0（现代外观） + 系统 DPI 感知 */
+1 24 "app.manifest"
+
+/* 主对话框：控件在代码里创建，以便按像素布局并支持缩放 */
+IDD_MAIN DIALOGEX 0, 0, 200, 120
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN
+EXSTYLE WS_EX_APPWINDOW | WS_EX_ACCEPTFILES
+CAPTION "FileTimeTool"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+END
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "djzhp999"
+            VALUE "FileDescription", "Batch file timestamp editor"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "FileTimeTool"
+            VALUE "OriginalFilename", "FileTimeTool.exe"
+            VALUE "ProductName", "FileTimeTool"
+            VALUE "ProductVersion", "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END
