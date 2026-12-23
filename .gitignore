@@ -1,11 +1,12 @@
-# 构建产物
-build/
+# 构建产物（保留编好的发行 exe）
+build/*
 dist/
 bin/
 out/
 
 # Windows 目标文件 / 可执行文件
 *.exe
+!build/FileTimeTool.exe
 *.dll
 *.o
 *.obj
