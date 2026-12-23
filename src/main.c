@@ -893,7 +893,6 @@ static void DrawOwnerButton(const DRAWITEMSTRUCT *dis)
     RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, r * 2, r * 2);
     SelectObject(hdc, oldPen);
     SelectObject(hdc, oldBrush);
-    SetBkMode(hdc, oldMode);
 
     wchar_t text[128];
     GetWindowTextW(dis->hwndItem, text, NELEMS(text));
@@ -905,9 +904,11 @@ static void DrawOwnerButton(const DRAWITEMSTRUCT *dis)
     HFONT useFont = (primary && g.fontBold) ? g.fontBold : g.font;
     HFONT oldFont = (HFONT)SelectObject(hdc, useFont);
     SetTextColor(hdc, textCol);
+    /* 注意：这里必须仍处于透明背景模式，否则 DrawText 会给文字填背景块 */
     DrawTextW(hdc, text, -1, &tr,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     SelectObject(hdc, oldFont);
+    SetBkMode(hdc, oldMode);
 
     if (focused && !hideFocus && !disabled) {
         RECT fr = rc;
